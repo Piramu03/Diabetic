@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load crispy_forms_tags %}
+
+{% block extra_css %}
+<style>
+    #cameraPreview, #capturedImage {
+        width: 100%;
+        height: 300px;
+        object-fit: cover;
+        border: 2px dashed #ccc;
+        border-radius: 8px;
+    }
+    .camera-container {
+        position: relative;
+    }
+    .camera-buttons {
+        position: absolute;
+        bottom: 10px;
+        left: 0;
+        right: 0;
+        text-align: center;
+    }
+    #analysisResult {
+        min-height: 150px;
+    }
+    .analysis-result-card {
+        border-left: 4px solid #0d6efd;
+    }
+    .no-dr-result {
+        border-left-color: #198754;
+    }
+    .dr-result {
+        border-left-color: #dc3545;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-10 mx-auto">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h2 class="mb-0"><i class="fas fa-camera me-2"></i>Diabetic Retinopathy Detection</h2>
+            </div>
+            <div class="card-body">
+
+                <!-- Tabs -->
+                <ul class="nav nav-tabs" id="myTab" role="tablist">
+                    <li class="nav-item">
+                        <button type="button" class="nav-link active" id="upload-tab"
+                                data-bs-toggle="tab" data-bs-target="#upload">
+                            <i class="fas fa-upload me-1"></i> Upload Image
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link" id="camera-tab"
+                                data-bs-toggle="tab" data-bs-target="#camera">
+                            <i class="fas fa-camera me-1"></i> Use Camera
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content p-4 border border-top-0 rounded-bottom" id="myTabContent">
+
+                    <!-- Upload Section -->
+                    <div class="tab-pane fade show active" id="upload" role="tabpanel">
+
+                        <form method="post" enctype="multipart/form-data" id="uploadForm">
+                            {% csrf_token %}
+                            <input type="hidden" name="analysis_type" value="upload">
+
+                            <div class="mb-3">
+                                <label class="form-label">Select Your Country</label>
+                                {{ form.country }}
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Upload Retina Image</label>
+                                {{ form.image }}
+                            </div>
+
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-search me-1"></i> Analyze
+                            </button>
+                        </form>
+
+                        <div id="uploadAnalysisResult" class="mt-4"></div>
+                    </div>
+
+                    <!-- Camera section -->
+                    <div class="tab-pane fade" id="camera" role="tabpanel">
+
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle me-2"></i> Ensure good lighting for accurate results.
+                        </div>
+
+                        <form id="cameraForm">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label class="form-label">Select Your Country</label>
+                                <select name="country" id="camera_country" class="form-select" required>
+                                    <option value="">-- Select Country --</option>
+                                    {% for country in form.fields.country.queryset %}
+                                    <option value="{{ country.id }}">{{ country.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="camera-container mb-3">
+                                <video id="cameraPreview" autoplay playsinline></video>
+                                <canvas id="captureCanvas" style="display:none;"></canvas>
+                                <div class="camera-buttons">
+                                    <button type="button" id="captureButton" class="btn btn-primary">
+                                        <i class="fas fa-camera me-1"></i> Capture
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="captureResult" class="d-none">
+                                <h5>Captured Image</h5>
+                                <img id="capturedImage" class="img-thumbnail mb-3">
+
+                                <div class="d-flex gap-2">
+                                    <button type="button" id="analyzeButton" class="btn btn-success">
+                                        <i class="fas fa-search me-1"></i> Analyze
+                                    </button>
+
+                                    <button type="button" id="retakeButton" class="btn btn-secondary">
+                                        <i class="fas fa-redo me-1"></i> Retake
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="analysisResult" class="mt-4"></div>
+                        </form>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+
+// CSRF Helper
+function getCookie(name) {
+    let cookieValue = null;
+    document.cookie.split(';').forEach(cookie => {
+        cookie = cookie.trim();
+        if (cookie.startsWith(name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+        }
+    });
+    return cookieValue;
+}
+
+// Show Results
+function showAnalysisResult(container, result, desc, stageNum, stageKey, countryId, testId) {
+    const safeKey = stageKey || "mild";
+    const isNormal = (result === "No Diabetic Retinopathy");
+
+    container.innerHTML = `
+        <div class="card analysis-result-card ${ isNormal ? 'no-dr-result' : 'dr-result' }">
+            <div class="card-body">
+                <h4><i class="fas fa-check-circle me-2"></i>Analysis Complete</h4>
+                <div class="alert ${ isNormal ? 'alert-success' : 'alert-warning' }">
+                    <h5>${stageNum}: ${result}</h5>
+                    <p>${desc}</p>
+                </div>
+
+                <button type="button" class="btn btn-primary view-recommendations-btn">
+                    <i class="fas fa-utensils me-1"></i> View Dietary Recommendations
+                </button>
+            </div>
+        </div>
+    `;
+
+    container.querySelector(".view-recommendations-btn").addEventListener("click", () => {
+        window.location.href = `/diet/?stage=${safeKey}&country=${countryId}`;
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    // ------------------------------------
+    // Remember last opened tab
+    // ------------------------------------
+    const savedTab = localStorage.getItem("activeTab");
+    if (savedTab) {
+        const tabElement = document.querySelector(`[data-bs-target="${savedTab}"]`);
+        if (tabElement) {
+            new bootstrap.Tab(tabElement).show();
+        }
+    }
+
+    document.querySelectorAll('[data-bs-toggle="tab"]').forEach(tab => {
+        tab.addEventListener("shown.bs.tab", e => {
+            localStorage.setItem("activeTab", e.target.dataset.bsTarget);
+        });
+    });
+
+    // ------------------------------------
+    // Upload (AJAX)
+    // ------------------------------------
+    const uploadForm = document.getElementById("uploadForm");
+    const uploadResult = document.getElementById("uploadAnalysisResult");
+
+    uploadForm.addEventListener("submit", e => {
+        e.preventDefault();
+
+        uploadResult.innerHTML = `<div class="alert alert-info"><i class="fas fa-spinner fa-spin"></i> Analyzing...</div>`;
+
+        fetch("{% url 'detect_retinopathy' %}", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": getCookie("csrftoken"),
+                "X-Requested-With": "XMLHttpRequest"
+            },
+            body: new FormData(uploadForm)
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                showAnalysisResult(
+                    uploadResult,
+                    d.result,
+                    d.stage_description,
+                    d.stage_number,
+                    d.stage_key,
+                    d.country_id,
+                    d.test_id
+                );
+            } else {
+                uploadResult.innerHTML = `<div class="alert alert-danger">${d.message}</div>`;
+            }
+        });
+    });
+
+    // ------------------------------------
+    // Camera Logic
+    // ------------------------------------
+    const video = document.getElementById("cameraPreview");
+    const captureBtn = document.getElementById("captureButton");
+    const analyzeBtn = document.getElementById("analyzeButton");
+    const retakeBtn = document.getElementById("retakeButton");
+    const canvas = document.getElementById("captureCanvas");
+    const cameraCountry = document.getElementById("camera_country");
+    const capturedImg = document.getElementById("capturedImage");
+    const captureResult = document.getElementById("captureResult");
+    const analysisResult = document.getElementById("analysisResult");
+
+    let stream = null;
+    let capturedData = null;
+
+    // Start camera on tab click
+    document.getElementById("camera-tab").addEventListener("click", () => {
+        if (!stream) {
+            navigator.mediaDevices.getUserMedia({ video: true })
+            .then(s => {
+                stream = s;
+                video.srcObject = s;
+            });
+        }
+    });
+
+    captureBtn.addEventListener("click", () => {
+        const ctx = canvas.getContext("2d");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+
+        capturedData = canvas.toDataURL("image/png");
+        capturedImg.src = capturedData;
+
+        video.classList.add("d-none");
+        captureBtn.classList.add("d-none");
+        captureResult.classList.remove("d-none");
+
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+    });
+
+    retakeBtn.addEventListener("click", () => {
+        captureResult.classList.add("d-none");
+        video.classList.remove("d-none");
+        captureBtn.classList.remove("d-none");
+        capturedData = null;
+
+        navigator.mediaDevices.getUserMedia({ video: true })
+        .then(s => {
+            stream = s;
+            video.srcObject = s;
+        });
+    });
+
+    analyzeBtn.addEventListener("click", () => {
+        if (!capturedData) return alert("Capture an image");
+        if (!cameraCountry.value) return alert("Select country");
+
+        analysisResult.innerHTML = `<div class="alert alert-info"><i class="fas fa-spinner fa-spin"></i> Analyzing...</div>`;
+
+        fetch("{% url 'detect_retinopathy' %}", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": getCookie("csrftoken"),
+                "X-Requested-With": "XMLHttpRequest",
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({
+                image_data: capturedData,
+                country: cameraCountry.value,
+                analysis_type: "camera"
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                showAnalysisResult(
+                    analysisResult,
+                    d.result,
+                    d.stage_description,
+                    d.stage_number,
+                    d.stage_key,
+                    d.country_id,
+                    d.test_id
+                );
+            } else {
+                analysisResult.innerHTML = `<div class="alert alert-danger">${d.message}</div>`;
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+    :root {
+        --bg-dark: #0d1b2a;
+        --bg-card: #1b263b;
+        --bg-teal: #0f4c5c;
+        --text-primary: #e0f2f1;
+        --text-muted: #a7bbc7;
+        --accent: #14b8a6;
+        --border: rgba(255,255,255,0.08);
+        --shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+
+    body {
+        background-color: var(--bg-dark);
+        color: var(--text-primary);
+        font-family: "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    .page-header {
+        background: linear-gradient(135deg, #0f766e, #115e59);
+        padding: 1.5rem 2rem;
+        border-radius: 14px 14px 0 0;
+        color: #e0f2f1;
+        box-shadow: var(--shadow);
+        display: flex;
+        align-items: center;
+    }
+
+    .page-header h2 {
+        font-weight: 600;
+        margin: 0;
+    }
+
+    .page-header i {
+        font-size: 1.5rem;
+        margin-right: 10px;
+    }
+
+    .recommendation-container {
+        background: var(--bg-card);
+        border-radius: 0 0 14px 14px;
+        padding: 2rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--border);
+    }
+
+    .alert-info {
+        background: rgba(20, 184, 166, 0.1);
+        border-left: 4px solid var(--accent);
+        color: var(--text-muted);
+        font-size: 0.95rem;
+        padding: 1rem;
+        border-radius: 8px;
+        margin-bottom: 2rem;
+    }
+
+    .section {
+        margin-bottom: 2rem;
+        background: rgba(255,255,255,0.03);
+        border-radius: 10px;
+        padding: 1.5rem;
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .section h4 {
+        color: var(--accent);
+        font-weight: 600;
+        margin-bottom: 1rem;
+        display: flex;
+        align-items: center;
+    }
+
+    .section h4 i {
+        margin-right: 8px;
+    }
+
+    .meal-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: 1rem 0;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .meal-row:last-child {
+        border-bottom: none;
+    }
+
+    .meal-time {
+        color: var(--accent);
+        font-weight: 500;
+        flex: 0 0 25%;
+        display: flex;
+        align-items: center;
+    }
+
+    .meal-time i {
+        margin-right: 8px;
+        color: var(--text-muted);
+    }
+
+    .meal-foods {
+        color: var(--text-primary);
+        flex: 1;
+        font-size: 0.95rem;
+    }
+
+    .info-box {
+        background: rgba(255,255,255,0.05);
+        padding: 1.2rem;
+        border-radius: 10px;
+        margin-bottom: 1.5rem;
+        border-left: 4px solid var(--accent);
+    }
+
+    .info-box strong {
+        color: var(--text-primary);
+    }
+
+    .no-data {
+        text-align: center;
+        background: rgba(255,255,255,0.05);
+        padding: 3rem;
+        border-radius: 12px;
+        color: var(--text-muted);
+        font-size: 1rem;
+        box-shadow: var(--shadow);
+    }
+
+    .btn-custom {
+        background-color: var(--accent);
+        color: var(--bg-dark);
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        padding: 10px 20px;
+        transition: all 0.3s ease;
+    }
+
+    .btn-custom:hover {
+        background-color: #0d9488;
+        color: #fff;
+    }
+
+    .btn-outline {
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        background: transparent;
+        border-radius: 8px;
+        font-weight: 500;
+        padding: 10px 20px;
+        transition: all 0.3s ease;
+    }
+
+    .btn-outline:hover {
+        background: var(--accent);
+        color: var(--bg-dark);
+    }
+
+    hr {
+        border-color: rgba(255,255,255,0.05);
+    }
+
+</style>
+
+<div class="container mt-5">
+    <div class="page-header">
+        <i class="fas fa-utensils"></i>
+        <h2>Food Recommendations {% if selected_country %} ({{ selected_country.name }}) {% endif %}</h2>
+    </div>
+
+    <div class="recommendation-container">
+        {% if diet_recommendation %}
+            <div class="section">
+                <h4><i class="fas fa-heartbeat"></i> For {{ condition_name }}</h4>
+            </div>
+
+            <div class="alert-info">
+                <i class="fas fa-info-circle me-1"></i>
+                These dietary recommendations are based on your detected stage of diabetic retinopathy. 
+                Always consult with a healthcare professional for personalized advice.
+            </div>
+
+            <div class="info-box mb-4">
+                <i class="fas fa-lightbulb me-2 text-accent"></i>
+                <strong>{{ diet_recommendation.general_advice }}</strong>
+            </div>
+
+            <div class="section">
+                <h4><i class="fas fa-calendar-day"></i> Daily Meal Plan</h4>
+                <hr>
+                <div class="meal-row">
+                    <div class="meal-time"><i class="fas fa-sun"></i> Morning (7–9 AM)</div>
+                    <div class="meal-foods">{{ diet_recommendation.morning_foods }}</div>
+                </div>
+                <div class="meal-row">
+                    <div class="meal-time"><i class="fas fa-utensils"></i> Midday (12–2 PM)</div>
+                    <div class="meal-foods">{{ diet_recommendation.midday_foods }}</div>
+                </div>
+                <div class="meal-row">
+                    <div class="meal-time"><i class="fas fa-moon"></i> Evening (7–9 PM)</div>
+                    <div class="meal-foods">{{ diet_recommendation.evening_foods }}</div>
+                </div>
+                <div class="meal-row">
+                    <div class="meal-time"><i class="fas fa-coffee"></i> Snacks (10–11 AM / 4–5 PM)</div>
+                    <div class="meal-foods">{{ diet_recommendation.snack_foods }}</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h4><i class="fas fa-ban"></i> Foods to Avoid</h4>
+                <p class="text-muted">{{ diet_recommendation.foods_to_avoid }}</p>
+            </div>
+
+            <div class="section">
+                <h4><i class="fas fa-dumbbell"></i> Eye Exercises</h4>
+                <p class="text-muted">{{ diet_recommendation.eye_exercises }}</p>
+            </div>
+
+            <div class="section">
+                <h4><i class="fas fa-eye"></i> Eye Care Recommendations</h4>
+                <p class="text-muted">{{ diet_recommendation.eye_care_recommendations }}</p>
+            </div>
+
+        {% else %}
+            <div class="no-data">
+                <i class="fas fa-exclamation-triangle text-warning fs-2 mb-3"></i>
+                <p>No dietary recommendations available for this stage.</p>
+                <p>Please consult your healthcare provider for personalized advice.</p>
+            </div>
+        {% endif %}
+
+        <div class="text-center mt-4">
+            <a href="{% url 'detect_retinopathy' %}" class="btn-custom me-2">
+                <i class="fas fa-camera me-1"></i> Detect Again
+            </a>
+            <a href="{% url 'test_history' %}" class="btn-outline">
+                <i class="fas fa-history me-1"></i> Test History
+            </a>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
