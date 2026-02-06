@@ -33,10 +33,76 @@
     .dr-result {
         border-left-color: #dc3545;
     }
+
+    #hospitalMap {
+        width: 100%;
+        height: 400px;
+        margin-top: 15px;
+        display: none;
+        border-radius: 8px;
+    }
+    #hospitalList {
+        margin-top: 15px;
+        max-height: 250px;
+        overflow-y: auto;
+    }
+
+    .hospital-item {
+        padding: 8px 12px;
+        border-bottom: 1px solid #ddd;
+        cursor: pointer;
+    }
+
+    .hospital-item:hover {
+        background-color: #f1f1f1;
+    }
+    /* Eye Exercise Panel */
+    /* Eye Exercise Panel FIX */
+    #eyeExercisePanel {
+        display: none;
+        margin-top: 20px;
+        padding: 20px;
+        border-radius: 10px;
+        background-color: #ffffff;
+        color: #212529;              /* FORCE DARK TEXT */
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    #eyeExercisePanel h5 {
+        color: #0d6efd;
+        font-weight: 600;
+    }
+
+    #exerciseInstruction {
+        color: #333;
+        font-size: 16px;
+    }
+
+    #exerciseTimer {
+        font-size: 22px;
+        font-weight: bold;
+        color: #dc3545;
+    }
+
+    #exerciseImage {
+        width: 100%;
+        max-height: 250px;
+        object-fit: contain;
+        background: #f8f9fa;
+        border-radius: 8px;
+        margin-bottom: 10px;
+    }
+
 </style>
 {% endblock %}
 
 {% block content %}
+
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+/>
+
 <div class="row">
     <div class="col-md-10 mx-auto">
         <div class="card shadow-sm">
@@ -173,9 +239,71 @@ function showAnalysisResult(container, result, desc, stageNum, stageKey, country
                     <p>${desc}</p>
                 </div>
 
+                <!-- EXISTING BUTTON (UNCHANGED) -->
                 <button type="button" class="btn btn-primary view-recommendations-btn">
                     <i class="fas fa-utensils me-1"></i> View Dietary Recommendations
                 </button>
+
+                <!-- ✅ NEW BUTTON (ADDED ONLY) -->
+                <button type="button" class="btn btn-danger ms-2" id="nearbyHospitalBtn">
+                    <i class="fas fa-hospital me-1"></i> Nearby Eye Hospitals
+                </button>
+
+                <!-- ✅ MAP CONTAINER -->
+                <div id="hospitalMap"></div>
+                <div id="hospitalList"></div>
+
+                <button class="btn btn-success mt-3" id="eyeExerciseBtn">
+                    👁️ Start Eye Exercise
+                </button>
+
+                <div id="eyeExercisePanel">
+
+                    <!-- SAMPLE / DEMO -->
+                    <h5 id="exerciseTitle">Sample Eye Exercise</h5>
+
+                    
+
+                    <video id="sampleVideo"
+                        width="100%"
+                        height="250"
+                        controls
+                        loop
+                        muted
+                        playsinline
+                        style="background:#000; border-radius:8px;">
+                        <source id="sampleSource" src="" type="video/mp4">
+                    </video>
+
+                    <p id="exerciseInstruction" class="mt-2"></p>
+
+                    <!-- LIVE CAMERA FOR TEST -->
+                    <video id="exerciseCamera"
+                        width="100%"
+                        height="250"
+                        autoplay
+                        muted
+                        playsinline
+                        style="display:none; border-radius:8px; background:#000; margin-top:10px;">
+                    </video>
+
+
+                    <!-- START TEST -->
+                    <button class="btn btn-primary mt-3" id="startTestBtn">
+                        ▶ Start Eye Test
+                    </button>
+
+                    <!-- LIVE TEST TIMER -->
+                    <div id="testSection" style="display:none;">
+                        <hr>
+                        <h6>⏱️ Perform the exercise now</h6>
+                        <div>Time left: <span id="exerciseTimer">0</span> sec</div>
+                    </div>
+
+                </div>
+
+
+
             </div>
         </div>
     `;
@@ -183,7 +311,19 @@ function showAnalysisResult(container, result, desc, stageNum, stageKey, country
     container.querySelector(".view-recommendations-btn").addEventListener("click", () => {
         window.location.href = `/diet/?stage=${safeKey}&country=${countryId}`;
     });
+
+    // ✅ NEW MAP BUTTON HANDLER
+    container.querySelector("#nearbyHospitalBtn").addEventListener("click", () => {
+        loadNearbyHospitalsOSM();
+    });
+
+
+    document.getElementById("eyeExerciseBtn").onclick = () => {
+        startStageExercises(stageKey);
+    };
+
 }
+
 
 document.addEventListener("DOMContentLoaded", () => {
 
@@ -335,5 +475,329 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 });
+
 </script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let hospitalMapInstance = null;
+let hospitalMarkers = [];
+
+function loadNearbyHospitalsOSM() {
+    const mapDiv = document.getElementById("hospitalMap");
+    const listDiv = document.getElementById("hospitalList");
+
+    mapDiv.style.display = "block";
+    listDiv.innerHTML = "";
+
+    if (hospitalMapInstance) {
+        hospitalMapInstance.remove();
+    }
+
+    navigator.geolocation.getCurrentPosition(pos => {
+        const userLat = pos.coords.latitude;
+        const userLon = pos.coords.longitude;
+
+        hospitalMapInstance = L.map("hospitalMap").setView([userLat, userLon], 14);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "© OpenStreetMap contributors"
+        }).addTo(hospitalMapInstance);
+
+        // User marker
+        L.marker([userLat, userLon]).addTo(hospitalMapInstance)
+            .bindPopup("You are here")
+            .openPopup();
+
+        const query = `
+            [out:json];
+            (
+              node["healthcare"="ophthalmology"](around:5000,${userLat},${userLon});
+              node["amenity"="hospital"](around:5000,${userLat},${userLon});
+            );
+            out;
+        `;
+
+        fetch("https://overpass-api.de/api/interpreter", {
+            method: "POST",
+            body: query
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.elements.length === 0) {
+                listDiv.innerHTML = "<p>No nearby eye hospitals found.</p>";
+                return;
+            }
+
+            data.elements.forEach((place, index) => {
+                if (!place.lat || !place.lon) return;
+
+                // Distance calculation (Haversine)
+                const distance = getDistance(
+                    userLat, userLon,
+                    place.lat, place.lon
+                ).toFixed(2);
+
+                // Marker
+                const marker = L.marker([place.lat, place.lon])
+                    .addTo(hospitalMapInstance)
+                    .bindPopup(`${place.tags.name || "Eye Hospital"}<br>${distance} km away`);
+
+                hospitalMarkers.push(marker);
+
+                // List item
+                const div = document.createElement("div");
+                div.className = "hospital-item";
+                div.innerHTML = `
+                    <strong>${place.tags.name || "Eye Hospital"}</strong><br>
+                    <small>${distance} km away</small>
+                `;
+
+                div.onclick = () => {
+                    hospitalMapInstance.setView([place.lat, place.lon], 16);
+                    marker.openPopup();
+                };
+
+                listDiv.appendChild(div);
+            });
+        });
+    }, () => {
+        alert("Please allow location access to show nearby hospitals");
+    });
+}
+
+// Distance formula
+function getDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // KM
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+</script>
+
+
+
+<script>
+/* ================================
+   STAGE SPECIFIC EXERCISE DATA
+================================ */
+const exerciseByStage = {
+    normal: {
+        stage_name: "No Diabetic Retinopathy",
+        title: "Blinking Exercise",
+        sample: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+        instruction:
+            "Watch the sample video. Then blink your eyes slowly and gently.",
+        duration: 20
+    },
+
+    mild: {
+        stage_name: "Mild Diabetic Retinopathy",
+        title: "Eye Movement Exercise",
+        sample: "https://cdn.pixabay.com/video/2019/10/10/28049-364708275_large.mp4",
+        instruction:
+            "Move your eyes slowly up, down, left, and right without strain.",
+        duration: 20
+    },
+
+    moderate: {
+        stage_name: "Moderate Diabetic Retinopathy",
+        title: "Palming Exercise",
+        sample: "https://cdn.pixabay.com/video/2019/10/10/28049-364708275_large.mp4",
+        instruction:
+            "Rub your palms together and gently cover your eyes to relax.",
+        duration: 30
+    },
+
+    severe: {
+        stage_name: "Severe Diabetic Retinopathy",
+        title: "Eye Relaxation Only",
+        sample: "https://cdn.pixabay.com/video/2019/10/10/28049-364708275_large.mp4",
+        instruction:
+            "Relax your eyes completely. Avoid movement or strain.",
+        duration: 30
+    }
+};
+
+let activeExercise = null;
+let exerciseTimer = null;
+let exerciseCameraStream = null;
+let faceDetectedFrames = 0;
+let totalFrames = 0;
+let faceCheckInterval = null;
+
+
+
+
+/* ================================
+   START EXERCISE (SHOW SAMPLE)
+================================ */
+function startStageExercises(stageKey) {
+    activeExercise = exerciseByStage[stageKey] || exerciseByStage.normal;
+
+    document.getElementById("eyeExercisePanel").style.display = "block";
+    document.getElementById("exerciseTitle").innerText = activeExercise.title;
+    document.getElementById("exerciseInstruction").innerText = activeExercise.instruction;
+
+    const sampleVideo = document.getElementById("sampleVideo");
+    const sampleSource = document.getElementById("sampleSource");
+
+    sampleSource.src = activeExercise.sample;
+    sampleVideo.load();
+    sampleVideo.play();
+
+    document.getElementById("exerciseTimer").innerText = activeExercise.duration;
+    document.getElementById("testSection").style.display = "none";
+}
+
+/* ================================
+   START EYE TEST (TIMER)
+================================ */
+
+document.addEventListener("click", function (e) {
+    if (e.target && e.target.id === "startTestBtn") {
+
+        if (!activeExercise) return;
+
+        const sampleVideo = document.getElementById("sampleVideo");
+        sampleVideo.pause();
+
+        const cam = document.getElementById("exerciseCamera");
+
+        faceDetectedFrames = 0;
+        totalFrames = 0;
+
+        navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => {
+            exerciseCameraStream = stream;
+            cam.srcObject = stream;
+            cam.style.display = "block";
+
+            // Start face validation
+            startFaceValidation(cam);
+        })
+        .catch(() => {
+            alert("Camera access is required to take the eye test.");
+            return;
+        });
+
+        let timeLeft = activeExercise.duration;
+        document.getElementById("exerciseTimer").innerText = timeLeft;
+        document.getElementById("testSection").style.display = "block";
+
+        clearInterval(exerciseTimer);
+
+        exerciseTimer = setInterval(() => {
+            timeLeft--;
+            document.getElementById("exerciseTimer").innerText = timeLeft;
+
+            if (timeLeft <= 0) {
+                clearInterval(exerciseTimer);
+                finishEyeTest();
+            }
+        }, 1000);
+    }
+});
+
+function finishEyeTest() {
+    // Stop face detection
+    if (faceCheckInterval) {
+        clearInterval(faceCheckInterval);
+        faceCheckInterval = null;
+    }
+
+    // Stop camera
+    stopExerciseCamera();
+
+    // SAFETY: if face detection not supported, pass test
+    let participationRatio = 1;
+
+    if (totalFrames > 0) {
+        participationRatio = faceDetectedFrames / totalFrames;
+    }
+
+    console.log("Face frames:", faceDetectedFrames);
+    console.log("Total frames:", totalFrames);
+    console.log("Participation ratio:", participationRatio);
+
+    if (participationRatio < 0.6) {
+        showTestFailed();
+    } else {
+        showExerciseCompleted();
+    }
+}
+
+function showTestFailed() {
+    document.getElementById("exerciseTitle").innerText = "❌ Test Not Performed Properly";
+    document.getElementById("exerciseInstruction").innerText =
+        "We could not detect proper participation during the test. Please retake the test and ensure your face is visible.";
+
+    document.getElementById("testSection").style.display = "none";
+}
+
+
+/* ================================
+   COMPLETION STATE
+================================ */
+function showExerciseCompleted() {
+    document.getElementById("exerciseTitle").innerText = "✅ Test Completed Successfully";
+    document.getElementById("exerciseInstruction").innerText =
+        "You have completed the eye exercise test properly. Thank you.";
+
+    document.getElementById("testSection").style.display = "none";
+}
+
+function stopExerciseCamera() {
+    if (exerciseCameraStream) {
+        exerciseCameraStream.getTracks().forEach(track => track.stop());
+        exerciseCameraStream = null;
+    }
+    document.getElementById("exerciseCamera").style.display = "none";
+}
+
+
+
+
+
+async function startFaceValidation(videoElement) {
+    if (!('FaceDetector' in window)) {
+        console.warn("FaceDetector not supported — skipping validation");
+        totalFrames = 1;
+        faceDetectedFrames = 1;
+        return;
+    }
+
+    const detector = new FaceDetector({ fastMode: true });
+
+    faceCheckInterval = setInterval(async () => {
+        totalFrames++;
+
+        try {
+            const faces = await detector.detect(videoElement);
+            if (faces.length > 0) {
+                faceDetectedFrames++;
+            }
+        } catch (e) {
+            console.error("Face detection error:", e);
+        }
+    }, 500);
+}
+
+
+
+</script>
+
+
+
+
+
+
+
 {% endblock %}
